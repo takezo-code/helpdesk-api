@@ -76,8 +76,27 @@ Criados pela migration `V2` (senha de todos: `password123`):
 | GET    | `/api/tickets/{id}`   | Autenticado | Detalhe de um chamado           |
 | PUT    | `/api/tickets/{id}`   | Autenticado | Edita título, descrição e prioridade |
 | DELETE | `/api/tickets/{id}`   | Autenticado | Exclui um chamado               |
+| PATCH  | `/api/tickets/{id}/status`     | Autenticado | Muda o status (transições validadas) |
+| PATCH  | `/api/tickets/{id}/technician` | Autenticado | Atribui um técnico              |
+| GET    | `/api/tickets/{id}/history`    | Autenticado | Histórico de mudanças de status |
+| POST   | `/api/tickets/{id}/comments`   | Autenticado | Adiciona um comentário          |
+| GET    | `/api/tickets/{id}/comments`   | Autenticado | Lista os comentários            |
 
 > As regras de quem pode fazer o quê em cada perfil chegam na Fase 5.
+
+### Regras do chamado
+
+```
+OPEN ──► IN_PROGRESS ──► RESOLVED ──► CLOSED
+              ▲              │
+              └──────────────┘  (reabertura)
+```
+
+- Qualquer outra transição (ex.: `OPEN → CLOSED`) é recusada com **422**.
+- Chamado `CLOSED` não aceita edição, mudança de status, atribuição nem comentários (**422**).
+- Só usuários com perfil `TECHNICIAN` podem ser atribuídos (**422** para outros perfis, **404** se o usuário não existe).
+- Toda mudança de status grava um registro no histórico (de, para, quem, quando).
+- Ao fechar, o chamado ganha `closedAt` e `totalServiceMinutes` (minutos entre abertura e fechamento).
 
 ### Listagem com filtros e paginação
 
@@ -145,6 +164,8 @@ O esquema é controlado **só pelo Flyway** (`src/main/resources/db/migration`).
 | `V1`      | Cria a tabela `users`     |
 | `V2`      | Insere os usuários de demonstração |
 | `V3`      | Cria a tabela `tickets` e índices para os filtros |
+| `V4`      | Cria a tabela `status_history` |
+| `V5`      | Cria a tabela `comments` |
 
 > Os nomes no código e no banco estão em inglês:
 > perfis `CLIENTE/TECNICO/ADMIN` → `CUSTOMER/TECHNICIAN/ADMIN`;
@@ -156,7 +177,7 @@ O esquema é controlado **só pelo Flyway** (`src/main/resources/db/migration`).
 - [x] Fase 1 — Esqueleto (projeto, Docker Compose, Flyway, health, README)
 - [x] Fase 2 — Usuário e autenticação JWT
 - [x] Fase 3 — CRUD de chamados (DTOs, validação, paginação, erros padronizados)
-- [ ] Fase 4 — Status, atribuição, comentários e histórico
+- [x] Fase 4 — Status, atribuição, comentários e histórico
 - [ ] Fase 5 — Autorização por perfil
 - [ ] Fase 6 — Testes completos e GitHub Actions
 - [ ] Fase 7 — README final e ADRs
