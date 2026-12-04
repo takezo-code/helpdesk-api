@@ -26,6 +26,8 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/helpdesk
       DB_USERNAME: helpdesk
       DB_PASSWORD: helpdesk
+      # Local demo value. In a real deployment this would come from a secret manager.
+      JWT_SECRET: docker-compose-demo-secret-with-32-plus-chars
     ports:
       - "8080:8080"
     # The API only starts after Postgres answers the healthcheck.
