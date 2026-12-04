@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: helpdesk-api
+
+  # Values come from environment variables; the value after ":" is the local default.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/helpdesk}
+    username: ${DB_USERNAME:helpdesk}
+    password: ${DB_PASSWORD:helpdesk}
+
+  jpa:
+    # Flyway owns the schema. Hibernate only checks that entities match the database.
+    hibernate:
+      ddl-auto: validate
+    # Disables "Open Session in View": no hidden queries in the web layer.
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
