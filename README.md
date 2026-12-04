@@ -162,7 +162,20 @@ mvn spring-boot:run
 mvn verify
 ```
 
-Os testes usam **Testcontainers**: um PostgreSQL de verdade é criado no Docker durante os testes, então o Docker precisa estar rodando.
+Os testes de integração usam **Testcontainers**: um PostgreSQL de verdade é criado no Docker durante os testes, então o Docker precisa estar rodando.
+
+São 120 testes, em quatro níveis:
+
+| Nível | Ferramentas | O que cobre | Classes |
+|-------|-------------|-------------|---------|
+| Unitário (domínio) | JUnit 5, AssertJ | As 16 combinações de status, regras do chamado fechado, atribuição, tempo de atendimento | `TicketStatusTest`, `TicketTest` |
+| Unitário (service) | JUnit 5, Mockito | Todas as regras e transições inválidas, visibilidade por perfil, histórico, login e cadastro | `TicketServiceTest`, `CommentServiceTest`, `AuthServiceTest`, `JwtServiceTest` |
+| Repository | `@DataJpaTest` + Testcontainers | Specifications (visibilidade e filtros), paginação, `@EntityGraph`, ordenação, `ON DELETE CASCADE`, e-mail único | `TicketRepositoryTest`, `UserRepositoryTest` |
+| Controller | MockMvc + Testcontainers | Autorização por perfil (403/404), fluxo completo do chamado, erros padronizados, autenticação | `TicketAuthorizationIntegrationTest`, `TicketWorkflowIntegrationTest`, `TicketControllerIntegrationTest`, `AuthControllerIntegrationTest` |
+
+### Integração contínua
+
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda `mvn -B verify` (compilação + todos os testes) a cada push na `main` e em cada pull request.
 
 ## Banco de dados
 
@@ -188,5 +201,5 @@ O esquema é controlado **só pelo Flyway** (`src/main/resources/db/migration`).
 - [x] Fase 3 — CRUD de chamados (DTOs, validação, paginação, erros padronizados)
 - [x] Fase 4 — Status, atribuição, comentários e histórico
 - [x] Fase 5 — Autorização por perfil
-- [ ] Fase 6 — Testes completos e GitHub Actions
+- [x] Fase 6 — Testes completos e GitHub Actions
 - [ ] Fase 7 — README final e ADRs
