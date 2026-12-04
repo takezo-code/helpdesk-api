@@ -71,6 +71,39 @@ Criados pela migration `V2` (senha de todos: `password123`):
 | POST   | `/api/auth/register`  | Público     | Cria uma conta de cliente       |
 | POST   | `/api/auth/login`     | Público     | Devolve o JWT                   |
 | GET    | `/api/users/me`       | Autenticado | Dados do usuário logado         |
+| POST   | `/api/tickets`        | Autenticado | Abre um chamado (status `OPEN`) |
+| GET    | `/api/tickets`        | Autenticado | Lista paginada, com filtros     |
+| GET    | `/api/tickets/{id}`   | Autenticado | Detalhe de um chamado           |
+| PUT    | `/api/tickets/{id}`   | Autenticado | Edita título, descrição e prioridade |
+| DELETE | `/api/tickets/{id}`   | Autenticado | Exclui um chamado               |
+
+> As regras de quem pode fazer o quê em cada perfil chegam na Fase 5.
+
+### Listagem com filtros e paginação
+
+```
+GET /api/tickets?status=OPEN&priority=HIGH&page=0&size=10&sort=createdAt,desc
+```
+
+| Parâmetro  | Valores                                        | Padrão           |
+|------------|------------------------------------------------|------------------|
+| `status`   | `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`    | todos            |
+| `priority` | `LOW`, `MEDIUM`, `HIGH`                        | todas            |
+| `page`     | número da página, começando em 0               | `0`              |
+| `size`     | itens por página (máximo 50)                   | `20`             |
+| `sort`     | `campo,asc` ou `campo,desc`                    | `createdAt,desc` |
+
+Resposta:
+
+```json
+{
+  "content": [ { "id": 1, "title": "VPN fora do ar", "status": "OPEN", "...": "..." } ],
+  "page": 0,
+  "size": 10,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
 
 ### Formato padrão de erro
 
@@ -111,14 +144,18 @@ O esquema é controlado **só pelo Flyway** (`src/main/resources/db/migration`).
 |-----------|---------------------------|
 | `V1`      | Cria a tabela `users`     |
 | `V2`      | Insere os usuários de demonstração |
+| `V3`      | Cria a tabela `tickets` e índices para os filtros |
 
-> Os nomes no código e no banco estão em inglês. Os perfis `CLIENTE`, `TECNICO` e `ADMIN` viram `CUSTOMER`, `TECHNICIAN` e `ADMIN`.
+> Os nomes no código e no banco estão em inglês:
+> perfis `CLIENTE/TECNICO/ADMIN` → `CUSTOMER/TECHNICIAN/ADMIN`;
+> status `ABERTO/EM_ATENDIMENTO/RESOLVIDO/FECHADO` → `OPEN/IN_PROGRESS/RESOLVED/CLOSED`;
+> prioridades `BAIXA/MEDIA/ALTA` → `LOW/MEDIUM/HIGH`.
 
 ## Roadmap
 
 - [x] Fase 1 — Esqueleto (projeto, Docker Compose, Flyway, health, README)
 - [x] Fase 2 — Usuário e autenticação JWT
-- [ ] Fase 3 — CRUD de chamados (DTOs, validação, paginação, erros padronizados)
+- [x] Fase 3 — CRUD de chamados (DTOs, validação, paginação, erros padronizados)
 - [ ] Fase 4 — Status, atribuição, comentários e histórico
 - [ ] Fase 5 — Autorização por perfil
 - [ ] Fase 6 — Testes completos e GitHub Actions
