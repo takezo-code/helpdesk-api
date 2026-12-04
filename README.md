@@ -19,6 +19,8 @@
 [Decisões](#-decisões-técnicas) ·
 [Testes](#-testes)
 
+<img src="docs/screenshot.png" alt="Swagger UI da Helpdesk API: endpoints de chamados, comentários, autenticação e usuários" width="720">
+
 </div>
 
 ---
