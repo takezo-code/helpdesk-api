@@ -66,23 +66,32 @@ Criados pela migration `V2` (senha de todos: `password123`):
 
 ### Endpoints
 
-| Método | Rota                  | Acesso      | O que faz                       |
-|--------|-----------------------|-------------|---------------------------------|
-| POST   | `/api/auth/register`  | Público     | Cria uma conta de cliente       |
-| POST   | `/api/auth/login`     | Público     | Devolve o JWT                   |
-| GET    | `/api/users/me`       | Autenticado | Dados do usuário logado         |
-| POST   | `/api/tickets`        | Autenticado | Abre um chamado (status `OPEN`) |
-| GET    | `/api/tickets`        | Autenticado | Lista paginada, com filtros     |
-| GET    | `/api/tickets/{id}`   | Autenticado | Detalhe de um chamado           |
-| PUT    | `/api/tickets/{id}`   | Autenticado | Edita título, descrição e prioridade |
-| DELETE | `/api/tickets/{id}`   | Autenticado | Exclui um chamado               |
-| PATCH  | `/api/tickets/{id}/status`     | Autenticado | Muda o status (transições validadas) |
-| PATCH  | `/api/tickets/{id}/technician` | Autenticado | Atribui um técnico              |
-| GET    | `/api/tickets/{id}/history`    | Autenticado | Histórico de mudanças de status |
-| POST   | `/api/tickets/{id}/comments`   | Autenticado | Adiciona um comentário          |
-| GET    | `/api/tickets/{id}/comments`   | Autenticado | Lista os comentários            |
+| Método | Rota                           | Perfis                | O que faz                            |
+|--------|--------------------------------|-----------------------|--------------------------------------|
+| POST   | `/api/auth/register`           | Público               | Cria uma conta de cliente            |
+| POST   | `/api/auth/login`              | Público               | Devolve o JWT                        |
+| GET    | `/api/users/me`                | Todos                 | Dados do usuário logado              |
+| POST   | `/api/tickets`                 | `CUSTOMER`            | Abre um chamado (status `OPEN`)      |
+| GET    | `/api/tickets`                 | Todos ¹               | Lista paginada, com filtros          |
+| GET    | `/api/tickets/{id}`            | Todos ¹               | Detalhe de um chamado                |
+| PUT    | `/api/tickets/{id}`            | Todos ¹               | Edita título, descrição e prioridade |
+| PATCH  | `/api/tickets/{id}/status`     | `TECHNICIAN`, `ADMIN` ¹ | Muda o status (transições validadas) |
+| PATCH  | `/api/tickets/{id}/technician` | `TECHNICIAN`, `ADMIN` ¹ | Atribui um técnico                 |
+| GET    | `/api/tickets/{id}/history`    | Todos ¹               | Histórico de mudanças de status      |
+| POST   | `/api/tickets/{id}/comments`   | Todos ¹               | Adiciona um comentário               |
+| GET    | `/api/tickets/{id}/comments`   | Todos ¹               | Lista os comentários                 |
+| DELETE | `/api/tickets/{id}`            | `ADMIN`               | Exclui um chamado                    |
 
-> As regras de quem pode fazer o quê em cada perfil chegam na Fase 5.
+¹ Somente nos chamados que o usuário **enxerga**:
+
+| Perfil       | Enxerga                                              |
+|--------------|------------------------------------------------------|
+| `CUSTOMER`   | Só os chamados que ele abriu                         |
+| `TECHNICIAN` | Os atribuídos a ele e os ainda não atribuídos        |
+| `ADMIN`      | Todos                                                |
+
+- Perfil sem permissão para a ação → **403** (`Access denied`).
+- Chamado que o usuário não enxerga → **404**, igual a um chamado inexistente, para não revelar que o id existe.
 
 ### Regras do chamado
 
@@ -178,6 +187,6 @@ O esquema é controlado **só pelo Flyway** (`src/main/resources/db/migration`).
 - [x] Fase 2 — Usuário e autenticação JWT
 - [x] Fase 3 — CRUD de chamados (DTOs, validação, paginação, erros padronizados)
 - [x] Fase 4 — Status, atribuição, comentários e histórico
-- [ ] Fase 5 — Autorização por perfil
+- [x] Fase 5 — Autorização por perfil
 - [ ] Fase 6 — Testes completos e GitHub Actions
 - [ ] Fase 7 — README final e ADRs
