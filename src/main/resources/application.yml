@@ -19,6 +19,12 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+  # Protects the database: ?size=100000 is silently reduced to 50.
+  data:
+    web:
+      pageable:
+        max-page-size: 50
+
 app:
   jwt:
     # The default is ONLY for local development. In any real environment set JWT_SECRET.
