@@ -1,5 +1,9 @@
 package com.portfolio.helpdesk.domain;
 
+import com.portfolio.helpdesk.exception.InvalidStatusTransitionException;
+import com.portfolio.helpdesk.exception.InvalidTechnicianException;
+import com.portfolio.helpdesk.exception.TicketClosedException;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +16,9 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * A support request. Mapped to the "tickets" table (created in V3).
@@ -75,9 +81,60 @@ public class Ticket {
     }
 
     public void updateDetails(String title, String description, Priority priority) {
+        ensureNotClosed();
         this.title = title;
         this.description = description;
         this.priority = priority;
+        touch();
+    }
+
+    /**
+     * Moves the ticket to a new status, validating the transition.
+     * Closing also records closedAt, which is used to calculate the total service time.
+     *
+     * @return the previous status (the service stores it in the history)
+     */
+    public TicketStatus changeStatus(TicketStatus newStatus) {
+        ensureNotClosed();
+        if (!status.canTransitionTo(newStatus)) {
+            throw new InvalidStatusTransitionException(status, newStatus);
+        }
+
+        TicketStatus previous = this.status;
+        this.status = newStatus;
+        touch();
+        if (newStatus == TicketStatus.CLOSED) {
+            this.closedAt = this.updatedAt;
+        }
+        return previous;
+    }
+
+    /** Only users with role TECHNICIAN can be assigned. */
+    public void assignTechnician(User technician) {
+        ensureNotClosed();
+        if (!technician.hasRole(Role.TECHNICIAN)) {
+            throw new InvalidTechnicianException(technician.getId());
+        }
+        this.technician = technician;
+        touch();
+    }
+
+    /** A CLOSED ticket is final: no edits, status changes, assignments or comments. */
+    public void ensureNotClosed() {
+        if (status == TicketStatus.CLOSED) {
+            throw new TicketClosedException(id);
+        }
+    }
+
+    /**
+     * Time from opening to closing. Empty while the ticket is not closed.
+     * Calculated (not stored) so it can never disagree with createdAt/closedAt.
+     */
+    public Optional<Duration> totalServiceTime() {
+        return Optional.ofNullable(closedAt).map(closed -> Duration.between(createdAt, closed));
+    }
+
+    private void touch() {
         this.updatedAt = LocalDateTime.now();
     }
 
