@@ -24,6 +24,9 @@ import java.util.List;
 /**
  * Ticket use cases. Returns DTOs (not entities): the conversion happens here, inside the
  * transaction, because lazy relations (customer, technician) can only be read while it is open.
+ *
+ * Role checks ("only technicians change status") are in SecurityConfig. Visibility checks
+ * ("this customer can only see their own tickets") depend on the ticket data, so they are here.
  */
 @Service
 public class TicketService {
@@ -48,10 +51,14 @@ public class TicketService {
         return TicketResponse.from(ticketRepository.save(ticket));
     }
 
-    /** Both filters are optional: null means "do not filter by this field". */
+    /**
+     * Always restricted to what the user can see; status and priority filters are optional
+     * (null means "do not filter by this field").
+     */
     @Transactional(readOnly = true)
-    public PageResponse<TicketResponse> findAll(TicketStatus status, Priority priority, Pageable pageable) {
-        Specification<Ticket> spec = Specification.unrestricted();
+    public PageResponse<TicketResponse> findAll(TicketStatus status, Priority priority,
+                                                Pageable pageable, User currentUser) {
+        Specification<Ticket> spec = TicketSpecifications.visibleTo(currentUser);
         if (status != null) {
             spec = spec.and(TicketSpecifications.hasStatus(status));
         }
@@ -62,8 +69,8 @@ public class TicketService {
     }
 
     @Transactional(readOnly = true)
-    public TicketResponse findById(Long id) {
-        return TicketResponse.from(getTicket(id));
+    public TicketResponse findById(Long id, User currentUser) {
+        return TicketResponse.from(getVisibleTicket(id, currentUser));
     }
 
     /**
@@ -71,8 +78,8 @@ public class TicketService {
      * ("dirty checking") and writes them to the database on commit.
      */
     @Transactional
-    public TicketResponse update(Long id, TicketRequest request) {
-        Ticket ticket = getTicket(id);
+    public TicketResponse update(Long id, TicketRequest request, User currentUser) {
+        Ticket ticket = getVisibleTicket(id, currentUser);
         ticket.updateDetails(request.title().trim(), request.description().trim(), request.priority());
         return TicketResponse.from(ticket);
     }
@@ -83,7 +90,7 @@ public class TicketService {
      */
     @Transactional
     public TicketResponse changeStatus(Long id, TicketStatus newStatus, User currentUser) {
-        Ticket ticket = getTicket(id);
+        Ticket ticket = getVisibleTicket(id, currentUser);
         TicketStatus previous = ticket.changeStatus(newStatus);
         statusHistoryRepository.save(new StatusHistory(ticket, previous, newStatus, currentUser));
         return TicketResponse.from(ticket);
@@ -91,8 +98,8 @@ public class TicketService {
 
     /** 404 if the user does not exist; 422 (from the entity) if the user is not a TECHNICIAN. */
     @Transactional
-    public TicketResponse assignTechnician(Long id, Long technicianId) {
-        Ticket ticket = getTicket(id);
+    public TicketResponse assignTechnician(Long id, Long technicianId, User currentUser) {
+        Ticket ticket = getVisibleTicket(id, currentUser);
         User technician = userRepository.findById(technicianId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", technicianId));
         ticket.assignTechnician(technician);
@@ -100,26 +107,28 @@ public class TicketService {
     }
 
     @Transactional(readOnly = true)
-    public List<StatusHistoryResponse> getHistory(Long id) {
-        ensureTicketExists(id);
+    public List<StatusHistoryResponse> getHistory(Long id, User currentUser) {
+        getVisibleTicket(id, currentUser);
         return statusHistoryRepository.findByTicketIdOrderByChangedAtAscIdAsc(id).stream()
                 .map(StatusHistoryResponse::from)
                 .toList();
     }
 
+    /** Only admins reach this method (SecurityConfig), and admins see every ticket. */
     @Transactional
     public void delete(Long id) {
-        ticketRepository.delete(getTicket(id));
-    }
-
-    private Ticket getTicket(Long id) {
-        return ticketRepository.findById(id)
+        Ticket ticket = ticketRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket", id));
+        ticketRepository.delete(ticket);
     }
 
-    private void ensureTicketExists(Long id) {
-        if (!ticketRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Ticket", id);
-        }
+    /**
+     * A ticket the user cannot see answers 404, exactly like a ticket that does not exist.
+     * A 403 would confirm to the user that the id exists.
+     */
+    private Ticket getVisibleTicket(Long id, User currentUser) {
+        return ticketRepository.findById(id)
+                .filter(ticket -> ticket.isVisibleTo(currentUser))
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket", id));
     }
 }

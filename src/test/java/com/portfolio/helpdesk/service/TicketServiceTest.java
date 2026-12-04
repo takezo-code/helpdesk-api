@@ -1,7 +1,6 @@
 package com.portfolio.helpdesk.service;
 
 import com.portfolio.helpdesk.domain.Priority;
-import com.portfolio.helpdesk.domain.Role;
 import com.portfolio.helpdesk.domain.StatusHistory;
 import com.portfolio.helpdesk.domain.Ticket;
 import com.portfolio.helpdesk.domain.TicketStatus;
@@ -23,6 +22,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
 
+import static com.portfolio.helpdesk.TestUsers.admin;
+import static com.portfolio.helpdesk.TestUsers.customer;
+import static com.portfolio.helpdesk.TestUsers.technician;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,7 +45,21 @@ class TicketServiceTest {
     @InjectMocks
     private TicketService ticketService;
 
-    private final User customer = new User("Ana", "ana@mail.com", "hashed", Role.CUSTOMER);
+    private final User customer = customer(10L);
+    private final User otherCustomer = customer(11L);
+    private final User technician = technician(20L);
+    private final User otherTechnician = technician(21L);
+    private final User admin = admin(30L);
+
+    private Ticket ticketOf(User owner) {
+        return new Ticket("Title", "Description", Priority.LOW, owner);
+    }
+
+    private void givenTicket(Ticket ticket) {
+        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
+    }
+
+    // ---------- create / update / delete ----------
 
     @Test
     void createOpensTicketForCurrentUserWithoutTechnician() {
@@ -55,7 +71,7 @@ class TicketServiceTest {
         assertThat(response.title()).isEqualTo("Printer broken");
         assertThat(response.status()).isEqualTo(TicketStatus.OPEN);
         assertThat(response.priority()).isEqualTo(Priority.HIGH);
-        assertThat(response.customer().name()).isEqualTo("Ana");
+        assertThat(response.customer().id()).isEqualTo(10L);
         assertThat(response.technician()).isNull();
         assertThat(response.createdAt()).isNotNull();
         assertThat(response.closedAt()).isNull();
@@ -63,10 +79,10 @@ class TicketServiceTest {
 
     @Test
     void updateChangesDetailsAndUpdatedAt() {
-        Ticket ticket = new Ticket("Old title", "Old description", Priority.LOW, customer);
-        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
+        givenTicket(new Ticket("Old title", "Old description", Priority.LOW, customer));
 
-        TicketResponse response = ticketService.update(1L, new TicketRequest("New title", "New description", Priority.MEDIUM));
+        TicketResponse response = ticketService.update(1L,
+                new TicketRequest("New title", "New description", Priority.MEDIUM), customer);
 
         assertThat(response.title()).isEqualTo("New title");
         assertThat(response.description()).isEqualTo("New description");
@@ -78,16 +94,85 @@ class TicketServiceTest {
     void findByIdThrowsWhenTicketDoesNotExist() {
         when(ticketRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> ticketService.findById(99L))
+        assertThatThrownBy(() -> ticketService.findById(99L, admin))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Ticket not found: 99");
     }
 
     @Test
+    void deleteThrowsWhenTicketDoesNotExist() {
+        when(ticketRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> ticketService.delete(99L)).isInstanceOf(ResourceNotFoundException.class);
+        verify(ticketRepository, never()).delete(any(Ticket.class));
+    }
+
+    // ---------- visibility ----------
+
+    @Test
+    void customerSeesOwnTicket() {
+        givenTicket(ticketOf(customer));
+
+        assertThat(ticketService.findById(1L, customer).customer().id()).isEqualTo(10L);
+    }
+
+    @Test
+    void customerDoesNotSeeTicketOfAnotherCustomer() {
+        givenTicket(ticketOf(otherCustomer));
+
+        assertThatThrownBy(() -> ticketService.findById(1L, customer))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Ticket not found: 1");
+    }
+
+    @Test
+    void customerCannotEditTicketOfAnotherCustomer() {
+        givenTicket(ticketOf(otherCustomer));
+
+        assertThatThrownBy(() -> ticketService.update(1L, new TicketRequest("T", "D", Priority.HIGH), customer))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void technicianSeesUnassignedTicket() {
+        givenTicket(ticketOf(customer));
+
+        assertThat(ticketService.findById(1L, technician)).isNotNull();
+    }
+
+    @Test
+    void technicianSeesTicketAssignedToThem() {
+        Ticket ticket = ticketOf(customer);
+        ticket.assignTechnician(technician);
+        givenTicket(ticket);
+
+        assertThat(ticketService.findById(1L, technician).technician().id()).isEqualTo(20L);
+    }
+
+    @Test
+    void technicianDoesNotSeeTicketAssignedToAnotherTechnician() {
+        Ticket ticket = ticketOf(customer);
+        ticket.assignTechnician(otherTechnician);
+        givenTicket(ticket);
+
+        assertThatThrownBy(() -> ticketService.findById(1L, technician))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void adminSeesAnyTicket() {
+        Ticket ticket = ticketOf(customer);
+        ticket.assignTechnician(otherTechnician);
+        givenTicket(ticket);
+
+        assertThat(ticketService.findById(1L, admin)).isNotNull();
+    }
+
+    // ---------- status ----------
+
+    @Test
     void changeStatusRecordsHistoryWithPreviousStatusAndUser() {
-        User technician = new User("Tom", "tom@mail.com", "hashed", Role.TECHNICIAN);
-        Ticket ticket = new Ticket("Title", "Description", Priority.LOW, customer);
-        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
+        givenTicket(ticketOf(customer));
 
         TicketResponse response = ticketService.changeStatus(1L, TicketStatus.IN_PROGRESS, technician);
 
@@ -101,59 +186,69 @@ class TicketServiceTest {
 
     @Test
     void invalidStatusChangeDoesNotRecordHistory() {
-        Ticket ticket = new Ticket("Title", "Description", Priority.LOW, customer);
-        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
+        givenTicket(ticketOf(customer));
 
-        assertThatThrownBy(() -> ticketService.changeStatus(1L, TicketStatus.RESOLVED, customer))
+        assertThatThrownBy(() -> ticketService.changeStatus(1L, TicketStatus.RESOLVED, technician))
                 .isInstanceOf(InvalidStatusTransitionException.class);
         verify(statusHistoryRepository, never()).save(any());
     }
 
     @Test
+    void technicianCannotChangeStatusOfTicketAssignedToAnotherTechnician() {
+        Ticket ticket = ticketOf(customer);
+        ticket.assignTechnician(otherTechnician);
+        givenTicket(ticket);
+
+        assertThatThrownBy(() -> ticketService.changeStatus(1L, TicketStatus.IN_PROGRESS, technician))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.OPEN);
+        verify(statusHistoryRepository, never()).save(any());
+    }
+
+    // ---------- assignment ----------
+
+    @Test
     void assignTechnicianSetsTechnician() {
-        User technician = new User("Tom", "tom@mail.com", "hashed", Role.TECHNICIAN);
-        Ticket ticket = new Ticket("Title", "Description", Priority.LOW, customer);
-        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(technician));
+        givenTicket(ticketOf(customer));
+        when(userRepository.findById(20L)).thenReturn(Optional.of(technician));
 
-        TicketResponse response = ticketService.assignTechnician(1L, 2L);
+        TicketResponse response = ticketService.assignTechnician(1L, 20L, admin);
 
-        assertThat(response.technician().name()).isEqualTo("Tom");
+        assertThat(response.technician().id()).isEqualTo(20L);
     }
 
     @Test
     void assignTechnicianRejectsUnknownUser() {
-        Ticket ticket = new Ticket("Title", "Description", Priority.LOW, customer);
-        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
+        givenTicket(ticketOf(customer));
         when(userRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> ticketService.assignTechnician(1L, 99L))
+        assertThatThrownBy(() -> ticketService.assignTechnician(1L, 99L, admin))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("User not found: 99");
     }
 
     @Test
     void assignTechnicianRejectsCustomer() {
-        Ticket ticket = new Ticket("Title", "Description", Priority.LOW, customer);
-        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
-        when(userRepository.findById(3L)).thenReturn(Optional.of(customer));
+        givenTicket(ticketOf(customer));
+        when(userRepository.findById(10L)).thenReturn(Optional.of(customer));
 
-        assertThatThrownBy(() -> ticketService.assignTechnician(1L, 3L))
+        assertThatThrownBy(() -> ticketService.assignTechnician(1L, 10L, admin))
                 .isInstanceOf(InvalidTechnicianException.class);
     }
 
+    // ---------- history ----------
+
     @Test
     void historyOfUnknownTicketThrows() {
-        when(ticketRepository.existsById(99L)).thenReturn(false);
+        when(ticketRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> ticketService.getHistory(99L)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> ticketService.getHistory(99L, admin)).isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test
-    void deleteThrowsWhenTicketDoesNotExist() {
-        when(ticketRepository.findById(99L)).thenReturn(Optional.empty());
+    void historyOfInvisibleTicketThrows() {
+        givenTicket(ticketOf(otherCustomer));
 
-        assertThatThrownBy(() -> ticketService.delete(99L)).isInstanceOf(ResourceNotFoundException.class);
-        verify(ticketRepository, never()).delete(any(Ticket.class));
+        assertThatThrownBy(() -> ticketService.getHistory(1L, customer)).isInstanceOf(ResourceNotFoundException.class);
     }
 }

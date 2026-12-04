@@ -66,20 +66,23 @@ public class TicketController {
             @RequestParam(required = false) TicketStatus status,
             @RequestParam(required = false) Priority priority,
             @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
-            Pageable pageable) {
-        return ticketService.findAll(status, priority, pageable);
+            Pageable pageable,
+            @AuthenticationPrincipal User currentUser) {
+        return ticketService.findAll(status, priority, pageable, currentUser);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Get a ticket by id")
-    public TicketResponse findById(@PathVariable Long id) {
-        return ticketService.findById(id);
+    public TicketResponse findById(@PathVariable Long id, @AuthenticationPrincipal User currentUser) {
+        return ticketService.findById(id, currentUser);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Edit title, description and priority")
-    public TicketResponse update(@PathVariable Long id, @Valid @RequestBody TicketRequest request) {
-        return ticketService.update(id, request);
+    public TicketResponse update(@PathVariable Long id,
+                                 @Valid @RequestBody TicketRequest request,
+                                 @AuthenticationPrincipal User currentUser) {
+        return ticketService.update(id, request, currentUser);
     }
 
     /** PATCH because only one field of the ticket changes (the status), not the whole resource. */
@@ -94,18 +97,19 @@ public class TicketController {
     @PatchMapping("/{id}/technician")
     @Operation(summary = "Assign a technician to the ticket")
     public TicketResponse assignTechnician(@PathVariable Long id,
-                                           @Valid @RequestBody AssignTechnicianRequest request) {
-        return ticketService.assignTechnician(id, request.technicianId());
+                                           @Valid @RequestBody AssignTechnicianRequest request,
+                                           @AuthenticationPrincipal User currentUser) {
+        return ticketService.assignTechnician(id, request.technicianId(), currentUser);
     }
 
     @GetMapping("/{id}/history")
     @Operation(summary = "List the status changes of a ticket, oldest first")
-    public List<StatusHistoryResponse> history(@PathVariable Long id) {
-        return ticketService.getHistory(id);
+    public List<StatusHistoryResponse> history(@PathVariable Long id, @AuthenticationPrincipal User currentUser) {
+        return ticketService.getHistory(id, currentUser);
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete a ticket")
+    @Operation(summary = "Delete a ticket (admin only)")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         ticketService.delete(id);
         return ResponseEntity.noContent().build();

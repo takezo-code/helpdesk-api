@@ -18,6 +18,7 @@ import jakarta.persistence.Table;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -117,6 +118,20 @@ public class Ticket {
         }
         this.technician = technician;
         touch();
+    }
+
+    /**
+     * Who can see (and therefore work on) this ticket:
+     * ADMIN sees everything; CUSTOMER only their own tickets;
+     * TECHNICIAN the tickets assigned to them and the ones nobody took yet.
+     * The same rule exists as a database query in TicketSpecifications.visibleTo (used by the listing).
+     */
+    public boolean isVisibleTo(User user) {
+        return switch (user.getRole()) {
+            case ADMIN -> true;
+            case CUSTOMER -> Objects.equals(customer.getId(), user.getId());
+            case TECHNICIAN -> technician == null || Objects.equals(technician.getId(), user.getId());
+        };
     }
 
     /** A CLOSED ticket is final: no edits, status changes, assignments or comments. */

@@ -44,7 +44,7 @@ public class CommentController {
 
     @GetMapping
     @Operation(summary = "List the comments of a ticket, oldest first")
-    public List<CommentResponse> list(@PathVariable Long ticketId) {
-        return commentService.list(ticketId);
+    public List<CommentResponse> list(@PathVariable Long ticketId, @AuthenticationPrincipal User currentUser) {
+        return commentService.list(ticketId, currentUser);
     }
 }

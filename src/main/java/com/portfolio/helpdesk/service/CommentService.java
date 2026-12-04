@@ -27,21 +27,23 @@ public class CommentService {
     /** The Comment constructor rejects closed tickets (TicketClosedException -> 422). */
     @Transactional
     public CommentResponse add(Long ticketId, CommentRequest request, User author) {
-        Ticket ticket = getTicket(ticketId);
+        Ticket ticket = getVisibleTicket(ticketId, author);
         Comment comment = new Comment(ticket, author, request.text().trim());
         return CommentResponse.from(commentRepository.save(comment));
     }
 
     @Transactional(readOnly = true)
-    public List<CommentResponse> list(Long ticketId) {
-        getTicket(ticketId);
+    public List<CommentResponse> list(Long ticketId, User currentUser) {
+        getVisibleTicket(ticketId, currentUser);
         return commentRepository.findByTicketIdOrderByCreatedAtAscIdAsc(ticketId).stream()
                 .map(CommentResponse::from)
                 .toList();
     }
 
-    private Ticket getTicket(Long id) {
+    /** Only users who can see the ticket can read or write its comments (404 otherwise). */
+    private Ticket getVisibleTicket(Long id, User currentUser) {
         return ticketRepository.findById(id)
+                .filter(ticket -> ticket.isVisibleTo(currentUser))
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket", id));
     }
 }

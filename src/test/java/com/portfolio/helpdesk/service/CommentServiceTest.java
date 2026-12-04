@@ -2,7 +2,6 @@ package com.portfolio.helpdesk.service;
 
 import com.portfolio.helpdesk.domain.Comment;
 import com.portfolio.helpdesk.domain.Priority;
-import com.portfolio.helpdesk.domain.Role;
 import com.portfolio.helpdesk.domain.Ticket;
 import com.portfolio.helpdesk.domain.TicketStatus;
 import com.portfolio.helpdesk.domain.User;
@@ -20,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
 
+import static com.portfolio.helpdesk.TestUsers.customer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,7 +38,7 @@ class CommentServiceTest {
     @InjectMocks
     private CommentService commentService;
 
-    private final User customer = new User("Ana", "ana@mail.com", "hashed", Role.CUSTOMER);
+    private final User customer = customer(10L);
 
     @Test
     void addSavesCommentWithAuthor() {
@@ -49,7 +49,7 @@ class CommentServiceTest {
         CommentResponse response = commentService.add(1L, new CommentRequest("  Any news? "), customer);
 
         assertThat(response.text()).isEqualTo("Any news?");
-        assertThat(response.author().name()).isEqualTo("Ana");
+        assertThat(response.author().id()).isEqualTo(10L);
     }
 
     @Test
@@ -66,9 +66,19 @@ class CommentServiceTest {
     }
 
     @Test
+    void addRejectsTicketOfAnotherCustomer() {
+        Ticket ticket = new Ticket("Title", "Description", Priority.LOW, customer(11L));
+        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
+
+        assertThatThrownBy(() -> commentService.add(1L, new CommentRequest("Hello"), customer))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(commentRepository, never()).save(any());
+    }
+
+    @Test
     void listThrowsWhenTicketDoesNotExist() {
         when(ticketRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> commentService.list(99L)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> commentService.list(99L, customer)).isInstanceOf(ResourceNotFoundException.class);
     }
 }
