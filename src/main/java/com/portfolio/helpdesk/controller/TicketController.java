@@ -4,6 +4,8 @@ import com.portfolio.helpdesk.domain.Priority;
 import com.portfolio.helpdesk.domain.TicketStatus;
 import com.portfolio.helpdesk.domain.User;
 import com.portfolio.helpdesk.dto.PageResponse;
+import com.portfolio.helpdesk.dto.StatusChangeRequest;
+import com.portfolio.helpdesk.dto.StatusHistoryResponse;
 import com.portfolio.helpdesk.dto.TicketRequest;
 import com.portfolio.helpdesk.dto.TicketResponse;
 import com.portfolio.helpdesk.service.TicketService;
@@ -18,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/tickets")
@@ -75,6 +79,21 @@ public class TicketController {
     @Operation(summary = "Edit title, description and priority")
     public TicketResponse update(@PathVariable Long id, @Valid @RequestBody TicketRequest request) {
         return ticketService.update(id, request);
+    }
+
+    /** PATCH because only one field of the ticket changes (the status), not the whole resource. */
+    @PatchMapping("/{id}/status")
+    @Operation(summary = "Change the ticket status (validated transitions)")
+    public TicketResponse changeStatus(@PathVariable Long id,
+                                       @Valid @RequestBody StatusChangeRequest request,
+                                       @AuthenticationPrincipal User currentUser) {
+        return ticketService.changeStatus(id, request.status(), currentUser);
+    }
+
+    @GetMapping("/{id}/history")
+    @Operation(summary = "List the status changes of a ticket, oldest first")
+    public List<StatusHistoryResponse> history(@PathVariable Long id) {
+        return ticketService.getHistory(id);
     }
 
     @DeleteMapping("/{id}")

@@ -8,6 +8,7 @@ import com.portfolio.helpdesk.domain.User;
 import com.portfolio.helpdesk.dto.TicketRequest;
 import com.portfolio.helpdesk.dto.TicketResponse;
 import com.portfolio.helpdesk.exception.ResourceNotFoundException;
+import com.portfolio.helpdesk.repository.StatusHistoryRepository;
 import com.portfolio.helpdesk.repository.TicketRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +30,8 @@ class TicketServiceTest {
 
     @Mock
     private TicketRepository ticketRepository;
+    @Mock
+    private StatusHistoryRepository statusHistoryRepository;
 
     @InjectMocks
     private TicketService ticketService;

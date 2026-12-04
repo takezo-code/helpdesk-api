@@ -1,19 +1,24 @@
 package com.portfolio.helpdesk.service;
 
 import com.portfolio.helpdesk.domain.Priority;
+import com.portfolio.helpdesk.domain.StatusHistory;
 import com.portfolio.helpdesk.domain.Ticket;
 import com.portfolio.helpdesk.domain.TicketStatus;
 import com.portfolio.helpdesk.domain.User;
 import com.portfolio.helpdesk.dto.PageResponse;
+import com.portfolio.helpdesk.dto.StatusHistoryResponse;
 import com.portfolio.helpdesk.dto.TicketRequest;
 import com.portfolio.helpdesk.dto.TicketResponse;
 import com.portfolio.helpdesk.exception.ResourceNotFoundException;
+import com.portfolio.helpdesk.repository.StatusHistoryRepository;
 import com.portfolio.helpdesk.repository.TicketRepository;
 import com.portfolio.helpdesk.repository.TicketSpecifications;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 /**
  * Ticket use cases. Returns DTOs (not entities): the conversion happens here, inside the
@@ -23,9 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class TicketService {
 
     private final TicketRepository ticketRepository;
+    private final StatusHistoryRepository statusHistoryRepository;
 
-    public TicketService(TicketRepository ticketRepository) {
+    public TicketService(TicketRepository ticketRepository, StatusHistoryRepository statusHistoryRepository) {
         this.ticketRepository = ticketRepository;
+        this.statusHistoryRepository = statusHistoryRepository;
     }
 
     /** The logged-in user becomes the ticket's customer. */
@@ -65,6 +72,26 @@ public class TicketService {
         return TicketResponse.from(ticket);
     }
 
+    /**
+     * The entity validates the transition; the service records it in the history.
+     * Both happen in the same transaction: either both are saved or neither is.
+     */
+    @Transactional
+    public TicketResponse changeStatus(Long id, TicketStatus newStatus, User currentUser) {
+        Ticket ticket = getTicket(id);
+        TicketStatus previous = ticket.changeStatus(newStatus);
+        statusHistoryRepository.save(new StatusHistory(ticket, previous, newStatus, currentUser));
+        return TicketResponse.from(ticket);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StatusHistoryResponse> getHistory(Long id) {
+        ensureTicketExists(id);
+        return statusHistoryRepository.findByTicketIdOrderByChangedAtAscIdAsc(id).stream()
+                .map(StatusHistoryResponse::from)
+                .toList();
+    }
+
     @Transactional
     public void delete(Long id) {
         ticketRepository.delete(getTicket(id));
@@ -73,5 +100,11 @@ public class TicketService {
     private Ticket getTicket(Long id) {
         return ticketRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket", id));
+    }
+
+    private void ensureTicketExists(Long id) {
+        if (!ticketRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Ticket", id);
+        }
     }
 }
