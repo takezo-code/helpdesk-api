@@ -3,6 +3,7 @@ package com.portfolio.helpdesk.controller;
 import com.portfolio.helpdesk.domain.Priority;
 import com.portfolio.helpdesk.domain.TicketStatus;
 import com.portfolio.helpdesk.domain.User;
+import com.portfolio.helpdesk.dto.AssignTechnicianRequest;
 import com.portfolio.helpdesk.dto.PageResponse;
 import com.portfolio.helpdesk.dto.StatusChangeRequest;
 import com.portfolio.helpdesk.dto.StatusHistoryResponse;
@@ -88,6 +89,13 @@ public class TicketController {
                                        @Valid @RequestBody StatusChangeRequest request,
                                        @AuthenticationPrincipal User currentUser) {
         return ticketService.changeStatus(id, request.status(), currentUser);
+    }
+
+    @PatchMapping("/{id}/technician")
+    @Operation(summary = "Assign a technician to the ticket")
+    public TicketResponse assignTechnician(@PathVariable Long id,
+                                           @Valid @RequestBody AssignTechnicianRequest request) {
+        return ticketService.assignTechnician(id, request.technicianId());
     }
 
     @GetMapping("/{id}/history")

@@ -10,6 +10,7 @@ import com.portfolio.helpdesk.dto.TicketResponse;
 import com.portfolio.helpdesk.exception.ResourceNotFoundException;
 import com.portfolio.helpdesk.repository.StatusHistoryRepository;
 import com.portfolio.helpdesk.repository.TicketRepository;
+import com.portfolio.helpdesk.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -32,6 +33,8 @@ class TicketServiceTest {
     private TicketRepository ticketRepository;
     @Mock
     private StatusHistoryRepository statusHistoryRepository;
+    @Mock
+    private UserRepository userRepository;
 
     @InjectMocks
     private TicketService ticketService;

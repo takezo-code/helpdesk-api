@@ -13,6 +13,7 @@ import com.portfolio.helpdesk.exception.ResourceNotFoundException;
 import com.portfolio.helpdesk.repository.StatusHistoryRepository;
 import com.portfolio.helpdesk.repository.TicketRepository;
 import com.portfolio.helpdesk.repository.TicketSpecifications;
+import com.portfolio.helpdesk.repository.UserRepository;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -29,10 +30,14 @@ public class TicketService {
 
     private final TicketRepository ticketRepository;
     private final StatusHistoryRepository statusHistoryRepository;
+    private final UserRepository userRepository;
 
-    public TicketService(TicketRepository ticketRepository, StatusHistoryRepository statusHistoryRepository) {
+    public TicketService(TicketRepository ticketRepository,
+                         StatusHistoryRepository statusHistoryRepository,
+                         UserRepository userRepository) {
         this.ticketRepository = ticketRepository;
         this.statusHistoryRepository = statusHistoryRepository;
+        this.userRepository = userRepository;
     }
 
     /** The logged-in user becomes the ticket's customer. */
@@ -81,6 +86,16 @@ public class TicketService {
         Ticket ticket = getTicket(id);
         TicketStatus previous = ticket.changeStatus(newStatus);
         statusHistoryRepository.save(new StatusHistory(ticket, previous, newStatus, currentUser));
+        return TicketResponse.from(ticket);
+    }
+
+    /** 404 if the user does not exist; 422 (from the entity) if the user is not a TECHNICIAN. */
+    @Transactional
+    public TicketResponse assignTechnician(Long id, Long technicianId) {
+        Ticket ticket = getTicket(id);
+        User technician = userRepository.findById(technicianId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", technicianId));
+        ticket.assignTechnician(technician);
         return TicketResponse.from(ticket);
     }
 
