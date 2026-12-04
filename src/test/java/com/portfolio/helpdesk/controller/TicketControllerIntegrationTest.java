@@ -91,7 +91,8 @@ class TicketControllerIntegrationTest {
                 .andExpect(jsonPath("$.title").value("New title"))
                 .andExpect(jsonPath("$.priority").value("MEDIUM"));
 
-        mockMvc.perform(delete("/api/tickets/{id}", id).header("Authorization", token))
+        String adminToken = "Bearer " + jwtService.generateToken(userRepository.findByEmail("admin@helpdesk.com").orElseThrow());
+        mockMvc.perform(delete("/api/tickets/{id}", id).header("Authorization", adminToken))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/tickets/{id}", id).header("Authorization", token))
